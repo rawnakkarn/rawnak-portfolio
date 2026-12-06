@@ -1,0 +1,16 @@
+node_modules/
+.env
+database.sqlite
+database.sqlite-journal
+database.sqlite-wal
+database.sqlite-shm
+backend/uploads/pdfs/*
+backend/uploads/images/*
+backend/uploads/videos/*
+backend/uploads/thumbnails/*
+!backend/uploads/pdfs/.gitkeep
+!backend/uploads/images/.gitkeep
+!backend/uploads/videos/.gitkeep
+!backend/uploads/thumbnails/.gitkeep
+.DS_Store
+*.log

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Raunak Karn Portfolio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<div class="bg-grain"></div>
+<div class="bg-orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+</div>
+
+<nav class="navbar">
+  <a href="/" class="brand">
+    <div class="brand-mark">RK</div>
+    <span>Admin</span>
+  </a>
+  <div class="nav-right">
+    <a href="/" class="btn-sm">← Back to site</a>
+  </div>
+</nav>
+
+<div class="admin-wrap">
+  <!-- Login -->
+  <div class="admin-card reveal in" id="loginCard">
+    <h2>Admin Login</h2>
+    <p style="color:var(--text-dim); margin-bottom:20px;">Enter the admin key from your <code>.env</code> file to upload materials and see messages.</p>
+    <div class="form-group">
+      <label>Admin Key</label>
+      <input type="password" id="adminKey" placeholder="••••••••" />
+    </div>
+    <button class="form-submit" id="loginBtn">Sign In</button>
+  </div>
+
+  <!-- Upload -->
+  <div class="admin-card" id="uploadCard" style="display:none;">
+    <h2>Upload Study Material</h2>
+    <form id="uploadForm">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" name="title" required placeholder="e.g. DBMS Chapter 3 Notes" />
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" name="category" placeholder="e.g. DBMS, OS, Algorithms" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea name="description" placeholder="Short note on what this covers"></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>File Type</label>
+          <select name="file_type" id="fileType">
+            <option value="pdf">PDF document</option>
+            <option value="image">Photo / image</option>
+            <option value="video">Video</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Upload File</label>
+          <input type="file" name="file" id="fileInput" required />
+        </div>
+      </div>
+      <button class="form-submit" type="submit">
+        Upload Material
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </button>
+      <div class="form-msg" id="uploadMsg"></div>
+    </form>
+  </div>
+
+  <!-- Existing materials -->
+  <div class="admin-card" id="listCard" style="display:none;">
+    <h2>Uploaded Materials</h2>
+    <div class="admin-list" id="adminList"></div>
+  </div>
+
+  <!-- Contact messages -->
+  <div class="admin-card" id="messagesCard" style="display:none;">
+    <h2>Contact Messages</h2>
+    <div id="messagesList"></div>
+  </div>
+
+  <!-- Users -->
+  <div class="admin-card" id="usersCard" style="display:none;">
+    <h2>Signed-in Visitors</h2>
+    <div id="usersList"></div>
+  </div>
+</div>
+
+<script src="js/main.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
