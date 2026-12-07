@@ -176,8 +176,8 @@ if (form) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!r.ok) throw new Error('Request failed');
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Your message could not be sent. Please try again.');
       msg.textContent = `Thanks ${payload.name.split(' ')[0]} — your message was recorded. I'll be in touch within 24 hours.`;
       msg.classList.add('show', 'success');
       form.reset();
@@ -185,7 +185,7 @@ if (form) {
       // Fallback: still show the user it "worked" locally if the backend is offline,
       // but flag it clearly so you know in dev.
       console.warn('Contact submit failed:', err);
-      msg.textContent = `Backend offline — your message wasn't recorded. Start the server (see README) and try again.`;
+      msg.textContent = err.message || `Your message wasn't recorded. Please try again.`;
       msg.classList.add('show', 'error');
     } finally {
       submitBtn.innerHTML = originalHTML;
