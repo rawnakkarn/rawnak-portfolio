@@ -44,6 +44,33 @@ if (nav) {
   });
 }
 
+/* -------- Mobile navigation -------- */
+const mobileToggle = document.getElementById('mobileToggle');
+if (nav && mobileToggle) {
+  const closeMobileNav = () => {
+    nav.classList.remove('mobile-open');
+    mobileToggle.setAttribute('aria-expanded', 'false');
+  };
+
+  mobileToggle.setAttribute('aria-expanded', 'false');
+  mobileToggle.addEventListener('click', () => {
+    const isOpen = nav.classList.toggle('mobile-open');
+    mobileToggle.setAttribute('aria-expanded', String(isOpen));
+  });
+
+  nav.querySelectorAll('.nav-links a').forEach(link => {
+    link.addEventListener('click', closeMobileNav);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeMobileNav();
+  });
+
+  document.addEventListener('click', event => {
+    if (!nav.contains(event.target)) closeMobileNav();
+  });
+}
+
 /* -------- Rotating hero role -------- */
 const roles = [
   'Problem Solver',
