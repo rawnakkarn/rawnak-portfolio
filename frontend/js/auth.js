@@ -66,5 +66,9 @@ document.addEventListener('click', (e) => {
 
 window.addEventListener('DOMContentLoaded', () => {
   const user = getUser();
-  if (user) renderAuthedUser(user);
+  if (user && getGoogleCredential()) renderAuthedUser(user);
+  else {
+    localStorage.removeItem(AUTH_KEY);
+    renderAnonymous();
+  }
 });
