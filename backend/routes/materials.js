@@ -108,7 +108,13 @@ router.post('/', requireAdmin, (req, res, next) => {
     fs.unlink(req.file.path, () => {});
     return res.status(400).json({ error: 'Title is required; title, description or category is too long' });
   }
-  if (!MIME_TYPES[fileType] || fileType !== detectedType || !hasValidSignature(req.file.path, req.file.mimetype)) {
+  let signatureValid = false;
+  try {
+    signatureValid = hasValidSignature(req.file.path, req.file.mimetype);
+  } catch (err) {
+    console.warn('[materials] could not inspect uploaded file:', err.message);
+  }
+  if (!MIME_TYPES[fileType] || fileType !== detectedType || !signatureValid) {
     fs.unlink(req.file.path, () => {});
     return res.status(400).json({ error: 'Selected file type does not match the uploaded file' });
   }
