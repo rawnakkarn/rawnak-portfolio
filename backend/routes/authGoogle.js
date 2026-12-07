@@ -1,7 +1,6 @@
 /* =========================================================
    routes/authGoogle.js — Verify Google ID tokens.
    ========================================================= */
-
 const express = require('express');
 const router = express.Router();
 const db = require('../db/init');
@@ -24,15 +23,12 @@ router.post('/google', async (req, res) => {
       return res.status(401).json({ error: 'A verified Google account is required' });
     }
 
-    db.prepare(\`
-      INSERT INTO users (google_id, email, name, picture, last_login)
-      VALUES (@google_id, @email, @name, @picture, CURRENT_TIMESTAMP)
-      ON CONFLICT(google_id) DO UPDATE SET
-        email = excluded.email,
-        name = excluded.name,
-        picture = excluded.picture,
-        last_login = CURRENT_TIMESTAMP
-    \`).run({
+    db.prepare(
+      'INSERT INTO users (google_id, email, name, picture, last_login) ' +
+      'VALUES (@google_id, @email, @name, @picture, CURRENT_TIMESTAMP) ' +
+      'ON CONFLICT(google_id) DO UPDATE SET email = excluded.email, ' +
+      'name = excluded.name, picture = excluded.picture, last_login = CURRENT_TIMESTAMP'
+    ).run({
       google_id: payload.sub,
       email: payload.email,
       name: payload.name || '',
