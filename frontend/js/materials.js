@@ -1,5 +1,6 @@
 /* =========================================================
    materials.js — Study materials gallery
+   File previews/downloads are streamed only after sign-in.
    ========================================================= */
 
 const materialsGrid = document.getElementById('materialsGrid');
@@ -9,15 +10,16 @@ const modalBody = document.getElementById('modalBody');
 
 let allMaterials = [];
 let currentType = 'all';
+let activeObjectUrl = null;
 
 async function loadMaterials() {
   try {
-    const r = await fetch(window.API_BASE + '/materials');
-    if (!r.ok) throw new Error('bad response');
-    allMaterials = await r.json();
+    const response = await fetch(window.API_BASE + '/materials');
+    if (!response.ok) throw new Error('Could not load materials');
+    allMaterials = await response.json();
     renderMaterials();
-  } catch (err) {
-    console.warn('Materials fetch failed:', err);
+  } catch (error) {
+    console.warn('Materials fetch failed:', error);
     allMaterials = [];
     renderMaterials();
   }
@@ -31,113 +33,122 @@ function typeIcon(type) {
 }
 
 function renderMaterials() {
-  const shown = currentType === 'all' ? allMaterials : allMaterials.filter(m => m.file_type === currentType);
-  [...materialsGrid.children].forEach(c => { if (c.id !== 'materialsEmpty') c.remove(); });
+  const shown = currentType === 'all' ? allMaterials : allMaterials.filter(item => item.file_type === currentType);
+  [...materialsGrid.children].forEach(child => { if (child.id !== 'materialsEmpty') child.remove(); });
 
-  if (shown.length === 0) {
+  if (!shown.length) {
     materialsEmpty.style.display = '';
     return;
   }
   materialsEmpty.style.display = 'none';
 
-  shown.forEach(m => {
+  shown.forEach(item => {
     const card = document.createElement('div');
     card.className = 'material-card';
-    const thumb = m.thumbnail
-      ? `<img src="${escapeHtml(m.thumbnail)}" alt="" loading="lazy" />`
-      : `<span class="big-icon">${typeIcon(m.file_type)}</span>`;
-    card.innerHTML = `
-      <div class="material-thumb">
-        ${thumb}
-        <div class="type-icon">${typeIcon(m.file_type)}</div>
-      </div>
-      <div class="material-info">
-        <h3>${escapeHtml(m.title)}</h3>
-        <p>${escapeHtml(m.description || '')}</p>
-        <div class="material-meta">
-          <span class="material-cat">${escapeHtml(m.category || m.file_type)}</span>
-          <span>${Number(m.downloads) || 0} downloads</span>
-        </div>
-      </div>`;
-    card.addEventListener('click', () => openMaterial(m));
+    const thumb = item.thumbnail
+      ? '<img src="' + escapeHtml(item.thumbnail) + '" alt="" loading="lazy" />'
+      : '<span class="big-icon">' + typeIcon(item.file_type) + '</span>';
+    card.innerHTML = '<div class="material-thumb">' + thumb +
+      '<div class="type-icon">' + typeIcon(item.file_type) + '</div></div>' +
+      '<div class="material-info"><h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p>' + escapeHtml(item.description || '') + '</p>' +
+      '<div class="material-meta"><span class="material-cat">' +
+      escapeHtml(item.category || item.file_type) + '</span><span>' +
+      (Number(item.downloads) || 0) + ' downloads</span></div></div>';
+    card.addEventListener('click', () => openMaterial(item));
     materialsGrid.appendChild(card);
   });
 }
 
-function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
+  }[char]));
 }
 
-document.querySelectorAll('#study .filter-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#study .filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentType = btn.dataset.type;
+document.querySelectorAll('#study .filter-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('#study .filter-btn').forEach(item => item.classList.remove('active'));
+    button.classList.add('active');
+    currentType = button.dataset.type;
     renderMaterials();
   });
 });
 
-function openMaterial(m) {
-  const user = window.getUser && window.getUser();
-  const url = `${window.API_BASE.replace(/\/api$/, '')}/uploads/${encodeURIComponent(m.file_path).replace(/%2F/g, '/')}`;
-  let viewer = '';
-  if (m.file_type === 'pdf') viewer = `<iframe src="${url}#view=FitH" title="${escapeHtml(m.title)}"></iframe>`;
-  else if (m.file_type === 'image') viewer = `<img src="${url}" alt="${escapeHtml(m.title)}" />`;
-  else if (m.file_type === 'video') viewer = `<video src="${url}" controls preload="metadata"></video>`;
+function closeModal() {
+  modal.classList.remove('open');
+  document.body.style.overflow = '';
+  if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+  activeObjectUrl = null;
+}
 
-  modalBody.innerHTML = `
-    <h3>${escapeHtml(m.title)}</h3>
-    <div class="modal-desc">${escapeHtml(m.description || '')}</div>
-    ${viewer}
-    <div class="modal-actions">
-      ${user
-        ? '<button id="downloadBtn" class="btn btn-primary">Download</button>'
-        : '<div style="color:var(--text-dim); font-size:14px;">Sign in with Google (above) to download this file.</div>'}
-    </div>`;
+async function openMaterial(item) {
+  const user = window.getUser && window.getUser();
+  const credential = window.getGoogleCredential && window.getGoogleCredential();
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
 
-  if (user) {
+  if (!user || !credential) {
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p class="modal-desc">Please sign in with Google to preview or download this material.</p>';
+    return;
+  }
+
+  modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3><p class="modal-desc">Loading secure preview…</p>';
+  try {
+    const response = await fetch(window.API_BASE + '/materials/' + encodeURIComponent(item.id) + '/file', {
+      headers: { Authorization: 'Bearer ' + credential }
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || 'Could not load this material');
+    }
+
+    const blob = await response.blob();
+    if (!modal.classList.contains('open')) return;
+    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = URL.createObjectURL(blob);
+
+    let viewer = '';
+    if (item.file_type === 'pdf') viewer = '<iframe src="' + activeObjectUrl + '#view=FitH" title="' + escapeHtml(item.title) + '"></iframe>';
+    else if (item.file_type === 'image') viewer = '<img src="' + activeObjectUrl + '" alt="' + escapeHtml(item.title) + '" />';
+    else if (item.file_type === 'video') viewer = '<video src="' + activeObjectUrl + '" controls preload="metadata"></video>';
+
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<div class="modal-desc">' + escapeHtml(item.description || '') + '</div>' +
+      viewer + '<div class="modal-actions"><button id="downloadBtn" class="btn btn-primary">Download</button></div>';
+
     document.getElementById('downloadBtn')?.addEventListener('click', async () => {
-      const credential = window.getGoogleCredential && window.getGoogleCredential();
-      if (!credential) {
-        window.toast?.('Your sign-in session expired. Please sign in again.', 'error');
-        return;
-      }
       const button = document.getElementById('downloadBtn');
       button.disabled = true;
       try {
-        const response = await fetch(window.API_BASE + '/materials/' + encodeURIComponent(m.id) + '/download', {
+        const logResponse = await fetch(window.API_BASE + '/materials/' + encodeURIComponent(item.id) + '/download', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ credential })
         });
-        if (!response.ok) {
-          const result = await response.json().catch(() => ({}));
-          throw new Error(result.error || 'Download authorization failed');
+        if (!logResponse.ok) {
+          const error = await logResponse.json().catch(() => ({}));
+          throw new Error(error.error || 'Download authorization failed');
         }
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = m.title || 'download';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } catch (err) {
-        window.toast?.(err.message || 'Could not authorize download.', 'error');
+        const anchor = document.createElement('a');
+        anchor.href = activeObjectUrl;
+        anchor.download = item.title || 'study-material';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } catch (error) {
+        window.toast?.(error.message || 'Could not download material.', 'error');
       } finally {
         if (button) button.disabled = false;
       }
     });
+  } catch (error) {
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p class="modal-desc">' + escapeHtml(error.message || 'Could not load this material') + '</p>';
   }
 }
 
-window.addEventListener('auth:changed', () => {
-  if (modal.classList.contains('open')) {
-    modal.classList.remove('open');
-    document.body.style.overflow = '';
-  }
-});
-
+window.addEventListener('auth:changed', closeModal);
+document.querySelectorAll('[data-close]').forEach(element => element.addEventListener('click', closeModal));
 loadMaterials();
