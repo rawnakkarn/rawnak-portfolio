@@ -52,11 +52,8 @@ app.set('trust proxy', 1);
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
 
 /* ---- Static assets ---- */
-app.use('/uploads', express.static(path.resolve(__dirname, 'uploads'), {
-  maxAge: '7d',
-  dotfiles: 'deny',
-  index: false
-}));
+// Uploaded files are intentionally not exposed as a public static directory.
+// They are streamed only after Google token verification.
 app.use(express.static(path.resolve(__dirname, '../frontend')));
 
 /* ---- API routes ---- */
