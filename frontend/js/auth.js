@@ -1,12 +1,10 @@
 /* =========================================================
    auth.js — Google Sign-In handling
-   Uses Google Identity Services (GIS) to get a credential,
-   then sends it to our backend for verification + session.
    ========================================================= */
 
 const AUTH_KEY = 'rk_portfolio_user';
+const AUTH_CREDENTIAL_KEY = 'rk_google_credential';
 
-/* Called by GSI once the user picks an account / signs in */
 window.handleGoogleCredential = async function handleGoogleCredential(response) {
   try {
     const r = await fetch(window.API_BASE + '/auth/google', {
@@ -17,12 +15,14 @@ window.handleGoogleCredential = async function handleGoogleCredential(response) 
     if (!r.ok) throw new Error('Auth failed');
     const user = await r.json();
     localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+    // Keep the short-lived ID token only for this browser tab/session.
+    sessionStorage.setItem(AUTH_CREDENTIAL_KEY, response.credential);
     renderAuthedUser(user);
-    window.toast?.(`Welcome ${user.name.split(' ')[0]} — study materials unlocked.`, 'success');
+    window.toast?.(`Welcome ${(user.name || 'there').split(' ')[0]} — study materials unlocked.`, 'success');
     window.dispatchEvent(new CustomEvent('auth:changed'));
   } catch (err) {
     console.error(err);
-    window.toast?.(`Sign-in failed. Check the backend is running.`, 'error');
+    window.toast?.('Sign-in failed. Check the backend is running.', 'error');
   }
 };
 
@@ -31,6 +31,7 @@ function getUser() {
   catch (e) { return null; }
 }
 window.getUser = getUser;
+window.getGoogleCredential = () => sessionStorage.getItem(AUTH_CREDENTIAL_KEY);
 
 function renderAuthedUser(user) {
   const signInBtn = document.querySelector('.g_id_signin');
@@ -52,20 +53,17 @@ function renderAnonymous() {
   if (box) box.style.display = 'none';
 }
 
-/* Sign out */
 document.addEventListener('click', (e) => {
   if (e.target && e.target.id === 'authSignOut') {
     localStorage.removeItem(AUTH_KEY);
+    sessionStorage.removeItem(AUTH_CREDENTIAL_KEY);
     renderAnonymous();
     window.toast?.('Signed out.');
     window.dispatchEvent(new CustomEvent('auth:changed'));
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.disableAutoSelect();
-    }
+    if (window.google?.accounts?.id) window.google.accounts.id.disableAutoSelect();
   }
 });
 
-/* Restore on page load */
 window.addEventListener('DOMContentLoaded', () => {
   const user = getUser();
   if (user) renderAuthedUser(user);
