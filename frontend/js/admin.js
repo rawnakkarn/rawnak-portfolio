@@ -22,7 +22,7 @@ function showPanels() {
   loadUsers();
 }
 
-function getKey() { return localStorage.getItem(ADMIN_KEY_STORE); }
+function getKey() { return sessionStorage.getItem(ADMIN_KEY_STORE); }
 
 /* ---- Login ---- */
 document.getElementById('loginBtn').addEventListener('click', async () => {
@@ -34,7 +34,7 @@ document.getElementById('loginBtn').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }
     });
     if (!r.ok) throw new Error('bad key');
-    localStorage.setItem(ADMIN_KEY_STORE, key);
+    sessionStorage.setItem(ADMIN_KEY_STORE, key);
     window.toast?.('Admin unlocked.', 'success');
     showPanels();
   } catch (e) {
