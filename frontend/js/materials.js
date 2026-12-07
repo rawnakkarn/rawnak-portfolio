@@ -1,7 +1,6 @@
 /* =========================================================
    materials.js — Study materials gallery
-   Fetches public materials list, filters, opens preview modal,
-   requires auth to download.
+   File previews/downloads are streamed only after sign-in.
    ========================================================= */
 
 const materialsGrid = document.getElementById('materialsGrid');
@@ -11,137 +10,145 @@ const modalBody = document.getElementById('modalBody');
 
 let allMaterials = [];
 let currentType = 'all';
+let activeObjectUrl = null;
 
 async function loadMaterials() {
   try {
-    const r = await fetch(window.API_BASE + '/materials');
-    if (!r.ok) throw new Error('bad response');
-    allMaterials = await r.json();
+    const response = await fetch(window.API_BASE + '/materials');
+    if (!response.ok) throw new Error('Could not load materials');
+    allMaterials = await response.json();
     renderMaterials();
-  } catch (err) {
-    console.warn('Materials fetch failed:', err);
-    // Keep the empty-state banner visible — tells the user the backend is off.
+  } catch (error) {
+    console.warn('Materials fetch failed:', error);
     allMaterials = [];
     renderMaterials();
   }
 }
 
 function typeIcon(type) {
-  if (type === 'pdf')   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+  if (type === 'pdf') return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
   if (type === 'image') return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
   if (type === 'video') return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>';
 }
 
 function renderMaterials() {
-  const shown = currentType === 'all'
-    ? allMaterials
-    : allMaterials.filter(m => m.file_type === currentType);
+  const shown = currentType === 'all' ? allMaterials : allMaterials.filter(item => item.file_type === currentType);
+  [...materialsGrid.children].forEach(child => { if (child.id !== 'materialsEmpty') child.remove(); });
 
-  // clear everything except the empty-state node
-  [...materialsGrid.children].forEach(c => {
-    if (c.id !== 'materialsEmpty') c.remove();
-  });
-
-  if (shown.length === 0) {
+  if (!shown.length) {
     materialsEmpty.style.display = '';
     return;
   }
   materialsEmpty.style.display = 'none';
 
-  shown.forEach(m => {
+  shown.forEach(item => {
     const card = document.createElement('div');
     card.className = 'material-card';
-    const thumb = m.thumbnail
-      ? `<img src="${m.thumbnail}" alt="" loading="lazy" />`
-      : `<span class="big-icon">${typeIcon(m.file_type)}</span>`;
-    card.innerHTML = `
-      <div class="material-thumb">
-        ${thumb}
-        <div class="type-icon">${typeIcon(m.file_type)}</div>
-      </div>
-      <div class="material-info">
-        <h3>${escapeHtml(m.title)}</h3>
-        <p>${escapeHtml(m.description || '')}</p>
-        <div class="material-meta">
-          <span class="material-cat">${escapeHtml(m.category || m.file_type)}</span>
-          <span>${m.downloads || 0} downloads</span>
-        </div>
-      </div>`;
-    card.addEventListener('click', () => openMaterial(m));
+    const thumb = item.thumbnail
+      ? '<img src="' + escapeHtml(item.thumbnail) + '" alt="" loading="lazy" />'
+      : '<span class="big-icon">' + typeIcon(item.file_type) + '</span>';
+    card.innerHTML = '<div class="material-thumb">' + thumb +
+      '<div class="type-icon">' + typeIcon(item.file_type) + '</div></div>' +
+      '<div class="material-info"><h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p>' + escapeHtml(item.description || '') + '</p>' +
+      '<div class="material-meta"><span class="material-cat">' +
+      escapeHtml(item.category || item.file_type) + '</span><span>' +
+      (Number(item.downloads) || 0) + ' downloads</span></div></div>';
+    card.addEventListener('click', () => openMaterial(item));
     materialsGrid.appendChild(card);
   });
 }
 
-function escapeHtml(s) {
-  return (s || '').replace(/[&<>"']/g, c => ({
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
+  }[char]));
 }
 
-/* ---- Material filters ---- */
-document.querySelectorAll('#study .filter-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#study .filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentType = btn.dataset.type;
+document.querySelectorAll('#study .filter-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('#study .filter-btn').forEach(item => item.classList.remove('active'));
+    button.classList.add('active');
+    currentType = button.dataset.type;
     renderMaterials();
   });
 });
 
-/* ---- Open material in modal ---- */
-function openMaterial(m) {
-  const user = window.getUser && window.getUser();
-  const url = `${window.API_BASE.replace(/\/api$/, '')}/uploads/${m.file_path}`;
-  let viewer = '';
-  if (m.file_type === 'pdf') {
-    viewer = `<iframe src="${url}#view=FitH" title="${escapeHtml(m.title)}"></iframe>`;
-  } else if (m.file_type === 'image') {
-    viewer = `<img src="${url}" alt="${escapeHtml(m.title)}" />`;
-  } else if (m.file_type === 'video') {
-    viewer = `<video src="${url}" controls preload="metadata"></video>`;
-  }
+function closeModal() {
+  modal.classList.remove('open');
+  document.body.style.overflow = '';
+  if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+  activeObjectUrl = null;
+}
 
-  modalBody.innerHTML = `
-    <h3>${escapeHtml(m.title)}</h3>
-    <div class="modal-desc">${escapeHtml(m.description || '')}</div>
-    ${viewer}
-    <div class="modal-actions">
-      ${user
-        ? `<button id="downloadBtn" class="btn btn-primary">Download</button>`
-        : `<div style="color:var(--text-dim); font-size:14px;">Sign in with Google (above) to download this file.</div>`
-      }
-    </div>`;
+async function openMaterial(item) {
+  const user = window.getUser && window.getUser();
+  const credential = window.getGoogleCredential && window.getGoogleCredential();
   modal.classList.add('open');
   document.body.style.overflow = 'hidden';
 
-  if (user) {
+  if (!user || !credential) {
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p class="modal-desc">Please sign in with Google to preview or download this material.</p>';
+    return;
+  }
+
+  modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3><p class="modal-desc">Loading secure preview…</p>';
+  try {
+    const response = await fetch(window.API_BASE + '/materials/' + encodeURIComponent(item.id) + '/file', {
+      headers: { Authorization: 'Bearer ' + credential }
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || 'Could not load this material');
+    }
+
+    const blob = await response.blob();
+    if (!modal.classList.contains('open')) return;
+    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = URL.createObjectURL(blob);
+
+    let viewer = '';
+    if (item.file_type === 'pdf') viewer = '<iframe src="' + activeObjectUrl + '#view=FitH" title="' + escapeHtml(item.title) + '"></iframe>';
+    else if (item.file_type === 'image') viewer = '<img src="' + activeObjectUrl + '" alt="' + escapeHtml(item.title) + '" />';
+    else if (item.file_type === 'video') viewer = '<video src="' + activeObjectUrl + '" controls preload="metadata"></video>';
+
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<div class="modal-desc">' + escapeHtml(item.description || '') + '</div>' +
+      viewer + '<div class="modal-actions"><button id="downloadBtn" class="btn btn-primary">Download</button></div>';
+
     document.getElementById('downloadBtn')?.addEventListener('click', async () => {
+      const button = document.getElementById('downloadBtn');
+      button.disabled = true;
       try {
-        // log the download server-side
-        await fetch(window.API_BASE + '/materials/' + m.id + '/download', {
+        const logResponse = await fetch(window.API_BASE + '/materials/' + encodeURIComponent(item.id) + '/download', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ google_id: user.google_id })
+          body: JSON.stringify({ credential })
         });
-      } catch (e) { /* non-fatal */ }
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = m.title;
-      a.click();
+        if (!logResponse.ok) {
+          const error = await logResponse.json().catch(() => ({}));
+          throw new Error(error.error || 'Download authorization failed');
+        }
+        const anchor = document.createElement('a');
+        anchor.href = activeObjectUrl;
+        anchor.download = item.title || 'study-material';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } catch (error) {
+        window.toast?.(error.message || 'Could not download material.', 'error');
+      } finally {
+        if (button) button.disabled = false;
+      }
     });
+  } catch (error) {
+    modalBody.innerHTML = '<h3>' + escapeHtml(item.title) + '</h3>' +
+      '<p class="modal-desc">' + escapeHtml(error.message || 'Could not load this material') + '</p>';
   }
 }
 
-/* ---- React to auth changes ---- */
-window.addEventListener('auth:changed', () => {
-  // if the user has a modal open, refresh its actions
-  if (modal.classList.contains('open')) {
-    // easiest: close it so they re-open
-    modal.classList.remove('open');
-    document.body.style.overflow = '';
-  }
-});
-
-/* ---- Init ---- */
+window.addEventListener('auth:changed', closeModal);
+document.querySelectorAll('[data-close]').forEach(element => element.addEventListener('click', closeModal));
 loadMaterials();

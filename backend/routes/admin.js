@@ -7,11 +7,14 @@
    ========================================================= */
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router  = express.Router();
 const db      = require('../db/init');
 const requireAdmin = require('../middleware/auth');
 
-router.post('/verify', requireAdmin, (req, res) => {
+const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+
+router.post('/verify', verifyLimiter, requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 

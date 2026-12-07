@@ -22,7 +22,7 @@ function showPanels() {
   loadUsers();
 }
 
-function getKey() { return localStorage.getItem(ADMIN_KEY_STORE); }
+function getKey() { return sessionStorage.getItem(ADMIN_KEY_STORE); }
 
 /* ---- Login ---- */
 document.getElementById('loginBtn').addEventListener('click', async () => {
@@ -34,7 +34,7 @@ document.getElementById('loginBtn').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }
     });
     if (!r.ok) throw new Error('bad key');
-    localStorage.setItem(ADMIN_KEY_STORE, key);
+    sessionStorage.setItem(ADMIN_KEY_STORE, key);
     window.toast?.('Admin unlocked.', 'success');
     showPanels();
   } catch (e) {
@@ -42,8 +42,23 @@ document.getElementById('loginBtn').addEventListener('click', async () => {
   }
 });
 
-/* restore */
-if (getKey()) showPanels();
+/* Restore only after revalidating the session-scoped admin key. */
+async function restoreAdmin() {
+  const key = getKey();
+  if (!key) return;
+  try {
+    const response = await fetch(window.API_BASE + '/admin/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }
+    });
+    if (!response.ok) throw new Error('Admin session expired');
+    showPanels();
+  } catch (error) {
+    sessionStorage.removeItem(ADMIN_KEY_STORE);
+    loginCard.style.display = '';
+  }
+}
+restoreAdmin();
 
 /* ---- Upload ---- */
 document.getElementById('uploadForm').addEventListener('submit', async (e) => {

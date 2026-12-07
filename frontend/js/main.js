@@ -44,6 +44,33 @@ if (nav) {
   });
 }
 
+/* -------- Mobile navigation -------- */
+const mobileToggle = document.getElementById('mobileToggle');
+if (nav && mobileToggle) {
+  const closeMobileNav = () => {
+    nav.classList.remove('mobile-open');
+    mobileToggle.setAttribute('aria-expanded', 'false');
+  };
+
+  mobileToggle.setAttribute('aria-expanded', 'false');
+  mobileToggle.addEventListener('click', () => {
+    const isOpen = nav.classList.toggle('mobile-open');
+    mobileToggle.setAttribute('aria-expanded', String(isOpen));
+  });
+
+  nav.querySelectorAll('.nav-links a').forEach(link => {
+    link.addEventListener('click', closeMobileNav);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeMobileNav();
+  });
+
+  document.addEventListener('click', event => {
+    if (!nav.contains(event.target)) closeMobileNav();
+  });
+}
+
 /* -------- Rotating hero role -------- */
 const roles = [
   'Problem Solver',
@@ -149,8 +176,8 @@ if (form) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!r.ok) throw new Error('Request failed');
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Your message could not be sent. Please try again.');
       msg.textContent = `Thanks ${payload.name.split(' ')[0]} — your message was recorded. I'll be in touch within 24 hours.`;
       msg.classList.add('show', 'success');
       form.reset();
@@ -158,7 +185,7 @@ if (form) {
       // Fallback: still show the user it "worked" locally if the backend is offline,
       // but flag it clearly so you know in dev.
       console.warn('Contact submit failed:', err);
-      msg.textContent = `Backend offline — your message wasn't recorded. Start the server (see README) and try again.`;
+      msg.textContent = err.message || `Your message wasn't recorded. Please try again.`;
       msg.classList.add('show', 'error');
     } finally {
       submitBtn.innerHTML = originalHTML;
