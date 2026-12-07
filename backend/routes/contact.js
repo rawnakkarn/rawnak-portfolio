@@ -1,10 +1,10 @@
 /* =========================================================
    routes/contact.js — Validate and save contact submissions.
    ========================================================= */
-
 const express = require('express');
 const router = express.Router();
 const db = require('../db/init');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post('/', (req, res) => {
   const body = req.body || {};
@@ -21,16 +21,16 @@ router.post('/', (req, res) => {
       projectType.length > 120 || budget.length > 80) {
     return res.status(400).json({ error: 'One or more fields are too long' });
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!EMAIL_RE.test(email)) {
     return res.status(400).json({ error: 'Please provide a valid email address' });
   }
 
   try {
-    const info = db.prepare(\`
-      INSERT INTO contact_messages
-        (name, email, project_type, budget, message, ip_address, user_agent)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    \`).run(name, email, projectType || null, budget || null, message, req.ip, req.get('user-agent') || null);
+    const info = db.prepare(
+      'INSERT INTO contact_messages ' +
+      '(name, email, project_type, budget, message, ip_address, user_agent) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(name, email, projectType || null, budget || null, message, req.ip, req.get('user-agent') || null);
     res.status(201).json({ ok: true, id: info.lastInsertRowid });
   } catch (err) {
     console.error('[contact] insert failed:', err);
