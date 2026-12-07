@@ -26,6 +26,25 @@ function folderFor(type) {
   return type === 'image' ? 'images' : type === 'video' ? 'videos' : 'pdfs';
 }
 
+function hasValidSignature(filePath, mimeType) {
+  const fd = fs.openSync(filePath, 'r');
+  const header = Buffer.alloc(16);
+  let bytesRead;
+  try {
+    bytesRead = fs.readSync(fd, header, 0, header.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (mimeType === 'application/pdf') return header.subarray(0, 5).toString() === '%PDF-';
+  if (mimeType === 'image/jpeg') return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  if (mimeType === 'image/png') return header.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimeType === 'image/gif') return ['GIF87a', 'GIF89a'].includes(header.subarray(0, 6).toString());
+  if (mimeType === 'image/webp') return bytesRead >= 12 && header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP';
+  if (mimeType === 'video/mp4' || mimeType === 'video/quicktime') return bytesRead >= 12 && header.toString('ascii', 4, 8) === 'ftyp';
+  if (mimeType === 'video/webm') return header.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  return false;
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     // Choose the destination from the actual file MIME type, not a client-
@@ -47,7 +66,7 @@ const upload = multer({
   limits: { fileSize: 200 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
     const supported = Object.values(MIME_TYPES).some(types => types.has(file.mimetype));
-    cb(supported ? null : new Error('Only PDF, JPG, PNG, WEBP, GIF, MP4 and WEBM files are allowed'), supported);
+    cb(supported ? null : new Error('Only PDF, JPG, PNG, WEBP, GIF, MP4, MOV and WEBM files are allowed'), supported);
   }
 });
 
@@ -85,11 +104,11 @@ router.post('/', requireAdmin, (req, res, next) => {
   const fileType = (req.body.file_type || '').toLowerCase();
   const detectedType = Object.keys(MIME_TYPES).find(key => MIME_TYPES[key].has(req.file.mimetype));
 
-  if (!title) {
+  if (!title || title.length > 160 || description.length > 2000 || category.length > 100) {
     fs.unlink(req.file.path, () => {});
-    return res.status(400).json({ error: 'Title required' });
+    return res.status(400).json({ error: 'Title is required; title, description or category is too long' });
   }
-  if (!MIME_TYPES[fileType] || fileType !== detectedType) {
+  if (!MIME_TYPES[fileType] || fileType !== detectedType || !hasValidSignature(req.file.path, req.file.mimetype)) {
     fs.unlink(req.file.path, () => {});
     return res.status(400).json({ error: 'Selected file type does not match the uploaded file' });
   }
