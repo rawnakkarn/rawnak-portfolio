@@ -134,6 +134,42 @@ router.delete('/:id', requireAdmin, (req, res) => {
   }
 });
 
+
+/* ---- Serve a material only to a verified signed-in user ---- */
+router.get('/:id/file', async (req, res) => {
+  const id = Number(req.params.id);
+  const authorization = req.get('authorization') || '';
+  const credential = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid material ID' });
+  if (!credential || !GOOGLE_CLIENT_ID) return res.status(401).json({ error: 'Please sign in with Google' });
+
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: GOOGLE_CLIENT_ID });
+    const payload = ticket.getPayload();
+    if (!payload || !payload.email_verified) return res.status(401).json({ error: 'A verified Google account is required' });
+    const user = db.prepare('SELECT id FROM users WHERE google_id = ?').get(payload.sub);
+    if (!user) return res.status(401).json({ error: 'Please sign in again' });
+
+    const material = db.prepare('SELECT file_path, mime_type, title FROM study_materials WHERE id = ?').get(id);
+    if (!material) return res.status(404).json({ error: 'Material not found' });
+    const full = path.resolve(UPLOAD_ROOT, material.file_path);
+    if (!full.startsWith(UPLOAD_ROOT + path.sep)) return res.status(400).json({ error: 'Invalid stored file path' });
+
+    res.set({
+      'Content-Type': material.mime_type || 'application/octet-stream',
+      'Content-Disposition': 'inline',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.sendFile(full, err => {
+      if (err && !res.headersSent) res.status(err.statusCode || 404).json({ error: 'File unavailable' });
+    });
+  } catch (err) {
+    console.warn('[materials] file authorization failed:', err.message);
+    return res.status(401).json({ error: 'Google sign-in expired. Please sign in again.' });
+  }
+});
+
 /* ---- Log a download using a verified Google ID token ---- */
 router.post('/:id/download', async (req, res) => {
   const id = Number(req.params.id);
